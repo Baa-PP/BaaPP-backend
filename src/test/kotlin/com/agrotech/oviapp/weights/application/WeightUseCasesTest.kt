@@ -414,6 +414,101 @@ class WeightUseCasesTest {
         }
     }
 
+    @Test
+    fun `ConfirmWeaningUseCase keeps dam LACTATING after weaning first twin and transitions to EMPTY on last twin`() {
+        val mother = sampleAnimal(
+            folio = "M-TWIN",
+            sex = Sex.FEMALE,
+            stage = LifeStage.ADULT,
+            repro = ReproductiveStatus.LACTATING,
+            birthDate = LocalDate.of(2024, 1, 10),
+        )
+        val twinA = sampleAnimal(
+            folio = "TWIN-A",
+            sex = Sex.MALE,
+            stage = LifeStage.LAMB_LACTATING,
+            repro = ReproductiveStatus.EMPTY,
+            damId = mother.id,
+        )
+        val twinB = sampleAnimal(
+            folio = "TWIN-B",
+            sex = Sex.FEMALE,
+            stage = LifeStage.LAMB_LACTATING,
+            repro = ReproductiveStatus.EMPTY,
+            damId = mother.id,
+        )
+        val animalPort = FakeAnimalWeightingPort(mother, twinA, twinB)
+        val weightPort = FakeWeightRepositoryPort()
+        val useCase = ConfirmWeaningUseCase(animalPort, weightPort)
+
+        val firstResult = useCase.execute(
+            ConfirmWeaningCommand(
+                ranchId = ranchId,
+                animalId = twinA.id,
+                weaningDate = LocalDate.of(2026, 9, 14),
+                weaningWeightKg = BigDecimal("20.50"),
+                destination = WeaningDestination.LAMB_FATTENING,
+            ),
+        )
+
+        assertFalse(firstResult.motherTransitionedToEmpty)
+        assertEquals(ReproductiveStatus.LACTATING, animalPort.findByIdAndRanchId(mother.id, ranchId)?.reproductiveStatus)
+
+        val secondResult = useCase.execute(
+            ConfirmWeaningCommand(
+                ranchId = ranchId,
+                animalId = twinB.id,
+                weaningDate = LocalDate.of(2026, 9, 14),
+                weaningWeightKg = BigDecimal("19.80"),
+                destination = WeaningDestination.EWE_REPLACEMENT,
+            ),
+        )
+
+        assertTrue(secondResult.motherTransitionedToEmpty)
+        assertEquals(ReproductiveStatus.EMPTY, animalPort.findByIdAndRanchId(mother.id, ranchId)?.reproductiveStatus)
+    }
+
+    @Test
+    fun `ConfirmWeaningUseCase ignores non-active siblings when checking dam lactation`() {
+        val mother = sampleAnimal(
+            folio = "M-TWIN-DEC",
+            sex = Sex.FEMALE,
+            stage = LifeStage.ADULT,
+            repro = ReproductiveStatus.LACTATING,
+            birthDate = LocalDate.of(2024, 1, 10),
+        )
+        val aliveLamb = sampleAnimal(
+            folio = "ALIVE-1",
+            sex = Sex.FEMALE,
+            stage = LifeStage.LAMB_LACTATING,
+            repro = ReproductiveStatus.EMPTY,
+            damId = mother.id,
+        )
+        val deceasedSibling = sampleAnimal(
+            folio = "DEAD-2",
+            sex = Sex.MALE,
+            stage = LifeStage.LAMB_LACTATING,
+            repro = ReproductiveStatus.EMPTY,
+            damId = mother.id,
+            status = AnimalStatus.DECEASED,
+        )
+        val animalPort = FakeAnimalWeightingPort(mother, aliveLamb, deceasedSibling)
+        val useCase = ConfirmWeaningUseCase(animalPort, FakeWeightRepositoryPort())
+
+        val result = useCase.execute(
+            ConfirmWeaningCommand(
+                ranchId = ranchId,
+                animalId = aliveLamb.id,
+                weaningDate = LocalDate.of(2026, 9, 14),
+                weaningWeightKg = BigDecimal("19.00"),
+                destination = WeaningDestination.EWE_REPLACEMENT,
+            ),
+        )
+
+        assertTrue(result.motherTransitionedToEmpty)
+        assertEquals(ReproductiveStatus.EMPTY, animalPort.findByIdAndRanchId(mother.id, ranchId)?.reproductiveStatus)
+    }
+
     private fun sampleAnimal(
         folio: String = "OV-001",
         sex: Sex,
@@ -422,6 +517,7 @@ class WeightUseCasesTest {
         birthDate: LocalDate = LocalDate.of(2026, 7, 1),
         weaningDate: LocalDate? = null,
         damId: UUID? = null,
+        status: AnimalStatus = AnimalStatus.ACTIVE,
     ) = Animal(
         id = UUID.randomUUID(),
         ranchId = ranchId,
@@ -434,7 +530,7 @@ class WeightUseCasesTest {
         damId = damId,
         lifeStage = stage,
         reproductiveStatus = repro,
-        status = AnimalStatus.ACTIVE,
+        status = status,
     )
 
     private class FakeAnimalWeightingPort(vararg initial: Animal) : AnimalWeightingPort {
@@ -449,6 +545,16 @@ class WeightUseCasesTest {
             lockedIds += animalId
             return findByIdAndRanchId(animalId, ranchId)
         }
+
+        override fun hasOtherLactatingOffspring(damId: UUID, excludedLambId: UUID, ranchId: UUID): Boolean =
+            store.values.any {
+                it.ranchId == ranchId &&
+                    it.damId == damId &&
+                    it.id != excludedLambId &&
+                    it.status == AnimalStatus.ACTIVE &&
+                    it.lifeStage == LifeStage.LAMB_LACTATING &&
+                    it.weaningDate == null
+            }
 
         override fun save(animal: Animal): Animal {
             store[animal.id] = animal

@@ -128,16 +128,16 @@ class WeightsController(
         authentication: Authentication?,
         @Valid @RequestBody request: RegisterWeightRequest,
     ): ResponseEntity<WeightMeasurementResponse> {
-        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication)
+        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication, RanchPermission.CAPTURA)
         val measurement = registerWeightUseCase.execute(
             RegisterWeightCommand(
                 id = request.id,
                 ranchId = ranchId,
-                animalId = request.animalId ?: throw invalidPayload("animalId"),
-                milestone = request.milestone ?: throw invalidPayload("milestone"),
-                weightKg = request.weightKg ?: throw invalidPayload("weightKg"),
+                animalId = request.animalId ?: throw DomainValidationException.missingField("animalId"),
+                milestone = request.milestone ?: throw DomainValidationException.missingField("milestone"),
+                weightKg = request.weightKg ?: throw DomainValidationException.missingField("weightKg"),
                 scrotalCircumferenceCm = request.scrotalCircumferenceCm,
-                date = request.date ?: throw invalidPayload("date"),
+                date = request.date ?: throw DomainValidationException.missingField("date"),
             ),
         )
         return ResponseEntity.status(HttpStatus.CREATED).body(measurement.toResponse())
@@ -149,7 +149,7 @@ class WeightsController(
         authentication: Authentication?,
         @PathVariable("id") animalId: UUID,
     ): AnimalWeightHistoryResponse {
-        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication)
+        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication, RanchPermission.LECTURA)
         return getAnimalWeightsUseCase.execute(ranchId = ranchId, animalId = animalId).toResponse()
     }
 
@@ -160,22 +160,19 @@ class WeightsController(
         @PathVariable("id") animalId: UUID,
         @Valid @RequestBody request: ConfirmWeaningRequest,
     ): ConfirmWeaningResponse {
-        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication)
+        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication, RanchPermission.CAPTURA)
         return confirmWeaningUseCase.execute(
             ConfirmWeaningCommand(
                 ranchId = ranchId,
                 animalId = animalId,
-                weaningDate = request.weaningDate ?: throw invalidPayload("weaningDate"),
-                weaningWeightKg = request.weaningWeightKg ?: throw invalidPayload("weaningWeightKg"),
-                destination = request.destination ?: throw invalidPayload("destination"),
+                weaningDate = request.weaningDate ?: throw DomainValidationException.missingField("weaningDate"),
+                weaningWeightKg = request.weaningWeightKg ?: throw DomainValidationException.missingField("weaningWeightKg"),
+                destination = request.destination ?: throw DomainValidationException.missingField("destination"),
                 scrotalCircumferenceCm = request.scrotalCircumferenceCm,
                 weightId = request.weightId,
             ),
         ).toResponse()
     }
-
-    private fun invalidPayload(field: String) =
-        DomainValidationException("VALIDATION_ERROR", "Campo obligatorio faltante: $field.")
 
     private fun WeightMeasurement.toResponse() = WeightMeasurementResponse(
         id = id,

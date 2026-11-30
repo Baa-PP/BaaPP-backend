@@ -215,15 +215,6 @@ object SabanaPolicy {
             Sex.MALE -> "MACHO"
             null -> null
         }
-
-    fun toContainsLikePattern(raw: String?): String? {
-        val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val escaped = trimmed
-            .replace("!", "!!")
-            .replace("%", "!%")
-            .replace("_", "!_")
-        return "%$escaped%"
-    }
 }
 
 interface SabanaReadPort {

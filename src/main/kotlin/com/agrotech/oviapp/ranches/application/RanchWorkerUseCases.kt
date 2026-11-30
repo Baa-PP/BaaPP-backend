@@ -66,6 +66,7 @@ class CreateRanchWorkerUseCase(
             throw DomainValidationException("VALIDATION_ERROR", "El nombre de usuario es obligatorio.")
         }
         RanchPolicy.validateWorkerPassword(command.rawPassword)
+        val validatedPermissions = RanchPolicy.validateWorkerPermissions(command.permissions)
         if (workerPort.existsByUsername(normalizedUsername)) {
             throw BusinessConflictException("USERNAME_ALREADY_EXISTS", "Ya existe una cuenta con ese usuario.")
         }
@@ -75,7 +76,7 @@ class CreateRanchWorkerUseCase(
             ranchId = command.ranchId,
             username = normalizedUsername,
             active = command.active,
-            permissions = command.permissions,
+            permissions = validatedPermissions,
             createdAt = clock.instant(),
         )
         return workerPort.create(worker, passwordEncoder.encode(command.rawPassword))
@@ -97,14 +98,12 @@ class UpdateRanchWorkerUseCase(
             throw DomainValidationException("VALIDATION_ERROR", "Debe enviar al menos active o permissions para actualizar.")
         }
 
-        val existing = workerPort.findByIdAndRanchIdForUpdate(command.workerId, command.ranchId)
-            ?: throw ResourceNotFoundException("WORKER_NOT_FOUND", "Cuenta WORKER_BRANCH no encontrada en el rancho.")
-
+        val validatedPermissions = command.permissions?.let { RanchPolicy.validateWorkerPermissions(it) }
         val updated = workerPort.updateWorker(
-            workerId = existing.id,
+            workerId = command.workerId,
             ranchId = command.ranchId,
             active = command.active,
-            permissions = command.permissions,
+            permissions = validatedPermissions,
         ) ?: throw ResourceNotFoundException("WORKER_NOT_FOUND", "Cuenta WORKER_BRANCH no encontrada en el rancho.")
         if (command.active == false) {
             workerPort.revokeActiveRefreshTokens(updated.id, clock.instant())

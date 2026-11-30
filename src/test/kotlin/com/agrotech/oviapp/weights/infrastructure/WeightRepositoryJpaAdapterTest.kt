@@ -79,6 +79,19 @@ class WeightRepositoryJpaAdapterTest {
         assertTrue(invocation.arguments[2] is OffsetDateTime)
     }
 
+    @Test
+    fun `hasOtherLactatingOffspring delegates to repository check for unweaned active siblings`() {
+        val animalRepo = mock(AnimalWeightingJpaRepository::class.java)
+        val animalAdapter = AnimalWeightingJpaAdapter(animalRepo)
+        val damId = UUID.randomUUID()
+        val excludedLambId = UUID.randomUUID()
+        val ranchId = UUID.randomUUID()
+        given(animalRepo.existsOtherLactatingOffspring(damId, excludedLambId, ranchId)).willReturn(true)
+
+        assertTrue(animalAdapter.hasOtherLactatingOffspring(damId, excludedLambId, ranchId))
+        verify(animalRepo).existsOtherLactatingOffspring(damId, excludedLambId, ranchId)
+    }
+
     private fun sampleMeasurement() = WeightMeasurement(
         id = UUID.randomUUID(),
         animalId = UUID.randomUUID(),

@@ -21,7 +21,9 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.authentication.TestingAuthenticationToken
+import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
@@ -117,13 +119,13 @@ class RanchesControllerTest {
             ranchId = ranchId,
             username = "capataz_1",
             active = true,
-            permissions = mapOf("read_inventory" to true),
+            permissions = mapOf("lectura" to true),
             createdAt = createdAt,
         )
         given(listRanchWorkersUseCase.execute("rancho.sauces", ranchId)).willReturn(listOf(worker))
         given(
             createRanchWorkerUseCase.execute(
-                CreateRanchWorkerCommand("rancho.sauces", ranchId, "capataz_1", "Password123!", mapOf("read_inventory" to true)),
+                CreateRanchWorkerCommand("rancho.sauces", ranchId, "capataz_1", "Password123!", mapOf("lectura" to true)),
             ),
         ).willReturn(worker)
         given(
@@ -133,9 +135,9 @@ class RanchesControllerTest {
         ).willThrow(BusinessConflictException("USERNAME_ALREADY_EXISTS", "El usuario ya existe."))
         given(
             updateRanchWorkerUseCase.execute(
-                UpdateRanchWorkerCommand("rancho.sauces", ranchId, workerId, active = false, permissions = mapOf("read_inventory" to false)),
+                UpdateRanchWorkerCommand("rancho.sauces", ranchId, workerId, active = false, permissions = mapOf("lectura" to false)),
             ),
-        ).willReturn(worker.copy(active = false, permissions = mapOf("read_inventory" to false)))
+        ).willReturn(worker.copy(active = false, permissions = mapOf("lectura" to false)))
 
         mockMvc.get("/api/v1/ranches/$ranchId/workers") {
             principal = ownerPrincipal
@@ -149,7 +151,7 @@ class RanchesControllerTest {
         mockMvc.post("/api/v1/ranches/$ranchId/workers") {
             principal = ownerPrincipal
             contentType = MediaType.APPLICATION_JSON
-            content = """{"username":"capataz_1","password":"Password123!","permissions":{"read_inventory":true}}"""
+            content = """{"username":"capataz_1","password":"Password123!","permissions":{"lectura":true}}"""
         }.andExpect {
             status { isCreated() }
             jsonPath("$.id") { value(workerId.toString()) }
@@ -168,11 +170,23 @@ class RanchesControllerTest {
         mockMvc.patch("/api/v1/ranches/$ranchId/workers/$workerId") {
             principal = ownerPrincipal
             contentType = MediaType.APPLICATION_JSON
-            content = """{"active":false,"permissions":{"read_inventory":false}}"""
+            content = """{"active":false,"permissions":{"lectura":false}}"""
         }.andExpect {
             status { isOk() }
             jsonPath("$.active") { value(false) }
-            jsonPath("$.permissions.read_inventory") { value(false) }
+            jsonPath("$.permissions.lectura") { value(false) }
+        }
+    }
+
+    @Test
+    fun `rejects AnonymousAuthenticationToken with 403 RANCH_ACCESS_DENIED`() {
+        val anonymous = AnonymousAuthenticationToken("key", "anonymousUser", listOf(SimpleGrantedAuthority("ROLE_ANONYMOUS")))
+
+        mockMvc.get("/api/v1/ranches") {
+            principal = anonymous
+        }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("RANCH_ACCESS_DENIED") }
         }
     }
 }

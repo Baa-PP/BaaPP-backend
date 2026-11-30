@@ -1,5 +1,6 @@
 package com.agrotech.oviapp.reports.infrastructure
 
+import com.agrotech.oviapp.infrastructure.persistence.toContainsLikePattern
 import com.agrotech.oviapp.reports.domain.SabanaPage
 import com.agrotech.oviapp.reports.domain.SabanaPolicy
 import com.agrotech.oviapp.reports.domain.SabanaQuery
@@ -93,7 +94,7 @@ class SabanaPersistenceAdapter(
         val conditions = mutableListOf("rancho_id = ?")
         val params = mutableListOf<Any>(query.ranchId)
 
-        SabanaPolicy.toContainsLikePattern(query.search)?.let { pattern ->
+        toContainsLikePattern(query.search)?.let { pattern ->
             conditions += "(folio ILIKE ? ESCAPE '!' OR chip ILIKE ? ESCAPE '!' OR adn ILIKE ? ESCAPE '!')"
             params += pattern
             params += pattern
@@ -105,7 +106,7 @@ class SabanaPersistenceAdapter(
             params += sabanaSex
         }
 
-        SabanaPolicy.toContainsLikePattern(query.breed)?.let { breedPattern ->
+        toContainsLikePattern(query.breed)?.let { breedPattern ->
             conditions += "raza ILIKE ? ESCAPE '!'"
             params += breedPattern
         }

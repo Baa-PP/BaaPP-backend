@@ -59,6 +59,7 @@ interface DeviceTokenJpaRepository : JpaRepository<UsuarioEntity, UUID> {
             FROM dispositivos_fcm d
             JOIN usuarios u ON u.id = d.usuario_id
             WHERE u.rancho_id = :ranchId
+              AND u.activo = true
         """,
         nativeQuery = true,
     )

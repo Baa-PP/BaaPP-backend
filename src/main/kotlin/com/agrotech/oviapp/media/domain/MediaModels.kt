@@ -2,6 +2,7 @@ package com.agrotech.oviapp.media.domain
 
 import com.agrotech.oviapp.domain.exception.DomainValidationException
 import com.agrotech.oviapp.domain.exception.ForbiddenAccessException
+import com.agrotech.oviapp.domain.service.RanchS3KeyPolicy
 import java.util.UUID
 
 enum class MediaContentType(
@@ -81,34 +82,18 @@ object MediaPolicy {
     fun validateRanchScopedKey(
         s3Key: String,
         ranchId: UUID,
-    ): String {
-        if (s3Key.isBlank()) {
-            throw DomainValidationException("INVALID_S3_KEY", "La clave S3 es obligatoria.")
-        }
-        if (s3Key != s3Key.trim() ||
-            s3Key.contains("..") ||
-            s3Key.contains("\\") ||
-            s3Key.contains("\u0000") ||
-            s3Key.contains("//")
-        ) {
-            throw DomainValidationException(
-                code = "INVALID_S3_KEY",
-                message = "La clave S3 contiene caracteres o secuencias inválidas.",
-            )
-        }
-        val expectedPrefix = "$ranchId/"
-        if (!s3Key.startsWith(expectedPrefix)) {
-            throw ForbiddenAccessException(
-                code = "MEDIA_ACCESS_DENIED",
-                message = "La clave S3 no pertenece al rancho activo.",
-            )
-        }
-        val relativeKey = s3Key.removePrefix(expectedPrefix)
-        if (relativeKey.isBlank() || relativeKey.endsWith("/")) {
-            throw DomainValidationException("INVALID_S3_KEY", "La clave S3 es inválida.")
-        }
-        return s3Key
-    }
+    ): String =
+        RanchS3KeyPolicy.validate(
+            s3Key = s3Key,
+            ranchId = ranchId,
+            invalidCode = "INVALID_S3_KEY",
+            onWrongRanch = {
+                ForbiddenAccessException(
+                    code = "MEDIA_ACCESS_DENIED",
+                    message = "La clave S3 no pertenece al rancho activo.",
+                )
+            },
+        )
 }
 
 interface MediaStoragePort {

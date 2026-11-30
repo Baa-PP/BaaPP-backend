@@ -20,11 +20,12 @@ import com.agrotech.oviapp.domain.model.ReproductiveStatus
 import com.agrotech.oviapp.domain.model.Sex
 import com.agrotech.oviapp.infrastructure.persistence.entity.AnimalEntity
 import com.agrotech.oviapp.infrastructure.persistence.entity.PesajeEntity
+import com.agrotech.oviapp.infrastructure.persistence.findUniqueViolationConstraintName
+import com.agrotech.oviapp.infrastructure.persistence.toContainsLikePattern
 import com.agrotech.oviapp.media.application.GeneratePresignedDownloadCommand
 import com.agrotech.oviapp.media.application.GeneratePresignedDownloadUseCase
 import jakarta.persistence.EntityManager
 import jakarta.persistence.LockModeType
-import org.hibernate.exception.ConstraintViolationException
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
@@ -374,11 +375,7 @@ class AnimalRepositoryJpaAdapter(
         try {
             block()
         } catch (ex: RuntimeException) {
-            val constraintName = generateSequence<Throwable>(ex) { it.cause }
-                .filterIsInstance<ConstraintViolationException>()
-                .firstOrNull { it.sqlState == PG_UNIQUE_VIOLATION }
-                ?.constraintName
-            when (constraintName) {
+            when (ex.findUniqueViolationConstraintName()) {
                 CONSTRAINT_PK -> throw BusinessConflictException(
                     code = "ANIMAL_ID_ALREADY_EXISTS",
                     message = "Ya existe un ejemplar registrado con el identificador proporcionado.",
@@ -394,15 +391,6 @@ class AnimalRepositoryJpaAdapter(
                 else -> throw ex
             }
         }
-
-    private fun toContainsLikePattern(raw: String?): String? {
-        val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val escaped = trimmed
-            .replace("!", "!!")
-            .replace("%", "!%")
-            .replace("_", "!_")
-        return "%$escaped%"
-    }
 
     private fun AnimalResumenViewRow.toSummary() = AnimalSummary(
         id = getAnimalId(),
@@ -540,7 +528,6 @@ class AnimalRepositoryJpaAdapter(
     }
 
     companion object {
-        private const val PG_UNIQUE_VIOLATION = "23505"
         private const val CONSTRAINT_PK = "animales_pkey"
         private const val CONSTRAINT_FOLIO = "animales_rancho_id_folio_interno_key"
         private const val CONSTRAINT_SINIIGA = "uq_animales_rancho_chip"

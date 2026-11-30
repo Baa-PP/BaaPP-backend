@@ -13,9 +13,7 @@ import com.agrotech.oviapp.domain.model.Role
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.security.SecureRandom
 import java.time.Clock
-import java.util.Base64
 import java.util.UUID
 
 data class LoginCommand(
@@ -46,8 +44,6 @@ class LoginUseCase(
     @Value("\${app.jwt.refresh-ttl-seconds:2592000}")
     private val refreshTtlSeconds: Long,
 ) {
-    private val secureRandom = SecureRandom()
-
     @Transactional
     fun execute(command: LoginCommand): AuthResult {
         val normalizedUsername = command.username.trim()
@@ -57,7 +53,7 @@ class LoginUseCase(
         }
 
         val accessToken = jwtTokenPort.issueAccessToken(user)
-        val rawRefreshToken = generateOpaqueToken()
+        val rawRefreshToken = OpaqueTokenGenerator.generate()
         val now = clock.instant()
         refreshTokenPort.save(
             StoredRefreshToken(
@@ -91,11 +87,5 @@ class LoginUseCase(
                 .distinctBy { it.id }
                 .sortedBy { it.name.lowercase() }
         }
-    }
-
-    private fun generateOpaqueToken(): String {
-        val bytes = ByteArray(32)
-        secureRandom.nextBytes(bytes)
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 }

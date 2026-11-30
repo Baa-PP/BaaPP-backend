@@ -8,9 +8,7 @@ import com.agrotech.oviapp.domain.exception.InvalidCredentialsException
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.security.SecureRandom
 import java.time.Clock
-import java.util.Base64
 import java.util.UUID
 
 data class RefreshResult(
@@ -28,8 +26,6 @@ class RefreshTokenUseCase(
     @Value("\${app.jwt.refresh-ttl-seconds:2592000}")
     private val refreshTtlSeconds: Long,
 ) {
-    private val secureRandom = SecureRandom()
-
     @Transactional(noRollbackFor = [InvalidCredentialsException::class])
     fun execute(rawRefreshToken: String): RefreshResult {
         if (rawRefreshToken.isBlank()) {
@@ -62,7 +58,7 @@ class RefreshTokenUseCase(
 
         refreshTokenPort.revoke(stored.id, now)
 
-        val newRefreshToken = generateOpaqueToken()
+        val newRefreshToken = OpaqueTokenGenerator.generate()
         refreshTokenPort.save(
             StoredRefreshToken(
                 id = UUID.randomUUID(),
@@ -78,11 +74,5 @@ class RefreshTokenUseCase(
             refreshToken = newRefreshToken,
             expiresInSeconds = jwtTokenPort.accessTtlSeconds,
         )
-    }
-
-    private fun generateOpaqueToken(): String {
-        val bytes = ByteArray(32)
-        secureRandom.nextBytes(bytes)
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 }

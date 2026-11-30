@@ -19,12 +19,12 @@ class RanchAccessAuthorizer(
 ) {
     fun requireAuthorizedRanchId(
         authentication: Authentication?,
-        requiredPermission: RanchPermission? = null,
+        requiredPermission: RanchPermission,
     ): UUID = requireAuthorizedAccess(authentication, requiredPermission).ranchId
 
     fun requireAuthorizedAccess(
         authentication: Authentication?,
-        requiredPermission: RanchPermission? = null,
+        requiredPermission: RanchPermission,
     ): AuthorizedRanchContext {
         val rawRanchId = RanchContextInterceptor.currentRanchId()
             ?: throw RanchContextInterceptor.missingRanchContextException()
@@ -42,7 +42,7 @@ class RanchAccessAuthorizer(
                 ?: throw RanchContextInterceptor.ranchAccessDeniedException()
         }
 
-        if (requiredPermission != null && !access.hasPermission(requiredPermission)) {
+        if (!access.hasPermission(requiredPermission)) {
             throw RanchContextInterceptor.insufficientPermissionException(requiredPermission)
         }
 

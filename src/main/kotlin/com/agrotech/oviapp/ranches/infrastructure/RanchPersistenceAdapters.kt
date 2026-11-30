@@ -8,22 +8,20 @@ import com.agrotech.oviapp.infrastructure.persistence.entity.MutacionProcesadaEn
 import com.agrotech.oviapp.infrastructure.persistence.entity.RanchoEntity
 import com.agrotech.oviapp.infrastructure.persistence.entity.RefreshTokenEntity
 import com.agrotech.oviapp.infrastructure.persistence.entity.UsuarioEntity
+import com.agrotech.oviapp.infrastructure.persistence.findUniqueViolationConstraintName
 import com.agrotech.oviapp.ranches.domain.RanchActor
 import com.agrotech.oviapp.ranches.domain.RanchActorPort
 import com.agrotech.oviapp.ranches.domain.RanchProfile
 import com.agrotech.oviapp.ranches.domain.RanchRepositoryPort
 import com.agrotech.oviapp.ranches.domain.RanchWorker
 import com.agrotech.oviapp.ranches.domain.RanchWorkerRepositoryPort
-import com.agrotech.oviapp.ranches.domain.WorkerPasswordEncoderPort
 import jakarta.persistence.LockModeType
-import org.hibernate.exception.ConstraintViolationException
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.stereotype.Component
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -64,7 +62,6 @@ interface RanchSyncJpaRepository : JpaRepository<MutacionProcesadaEntity, UUID> 
 
 interface RanchWorkerJpaRepository : JpaRepository<UsuarioEntity, UUID> {
     fun findAllByRanchoIdAndRolOrderByUsuarioAsc(ranchoId: UUID, rol: String): List<UsuarioEntity>
-    fun findByIdAndRanchoIdAndRol(id: UUID, ranchoId: UUID, rol: String): UsuarioEntity?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM UsuarioEntity u WHERE u.id = :id AND u.ranchoId = :ranchoId AND u.rol = :rol")
@@ -177,14 +174,6 @@ class RanchWorkerRepositoryJpaAdapter(
         workerRepository.findAllByRanchoIdAndRolOrderByUsuarioAsc(ranchId, Role.WORKER_BRANCH.name)
             .map { it.toWorker() }
 
-    override fun findByIdAndRanchId(workerId: UUID, ranchId: UUID): RanchWorker? =
-        workerRepository.findByIdAndRanchoIdAndRol(workerId, ranchId, Role.WORKER_BRANCH.name)
-            ?.toWorker()
-
-    override fun findByIdAndRanchIdForUpdate(workerId: UUID, ranchId: UUID): RanchWorker? =
-        workerRepository.findByIdAndRanchoIdAndRolForUpdate(workerId, ranchId, Role.WORKER_BRANCH.name)
-            ?.toWorker()
-
     override fun existsByUsername(username: String): Boolean =
         workerRepository.existsByUsuario(username)
 
@@ -203,10 +192,7 @@ class RanchWorkerRepositoryJpaAdapter(
         val saved = try {
             workerRepository.saveAndFlush(entity)
         } catch (ex: DataIntegrityViolationException) {
-            val duplicateUser = generateSequence(ex.cause) { it.cause }
-                .filterIsInstance<ConstraintViolationException>()
-                .any { it.sqlState == "23505" && it.constraintName == "usuarios_usuario_key" }
-            if (!duplicateUser) throw ex
+            if (ex.findUniqueViolationConstraintName() != "usuarios_usuario_key") throw ex
             throw BusinessConflictException("USERNAME_ALREADY_EXISTS", "Ya existe una cuenta con ese usuario.")
         }
         return saved.toWorker()
@@ -216,7 +202,7 @@ class RanchWorkerRepositoryJpaAdapter(
         workerId: UUID,
         ranchId: UUID,
         active: Boolean?,
-        permissions: Map<String, Any?>?,
+        permissions: Map<String, Boolean>?,
     ): RanchWorker? {
         val existing = workerRepository.findByIdAndRanchoIdAndRolForUpdate(workerId, ranchId, Role.WORKER_BRANCH.name)
             ?: return null
@@ -238,13 +224,7 @@ class RanchWorkerRepositoryJpaAdapter(
         ranchId = ranchoId ?: throw IllegalStateException("Worker missing rancho_id"),
         username = usuario,
         active = activo,
-        permissions = permisos,
+        permissions = permisos.mapNotNull { (key, value) -> (value as? Boolean)?.let { key to it } }.toMap(),
         createdAt = creadoEn.toInstant(),
     )
-}
-
-@Component
-class WorkerBCryptPasswordEncoderAdapter : WorkerPasswordEncoderPort {
-    private val encoder = BCryptPasswordEncoder()
-    override fun encode(rawPassword: String): String = encoder.encode(rawPassword)
 }

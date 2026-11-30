@@ -57,12 +57,12 @@ class MediaController(
         authentication: Authentication?,
         @Valid @RequestBody request: PresignedUploadRequest,
     ): PresignedUploadResponse {
-        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication)
+        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication, RanchPermission.CAPTURA)
         return generatePresignedUploadUseCase.execute(
             GeneratePresignedUploadCommand(
                 ranchId = ranchId,
-                contentType = request.contentType ?: throw invalidPayload("contentType"),
-                sizeBytes = request.sizeBytes ?: throw invalidPayload("sizeBytes"),
+                contentType = request.contentType ?: throw DomainValidationException.missingField("contentType"),
+                sizeBytes = request.sizeBytes ?: throw DomainValidationException.missingField("sizeBytes"),
                 category = request.category,
             ),
         ).toResponse()
@@ -74,7 +74,7 @@ class MediaController(
         authentication: Authentication?,
         @RequestParam("s3Key") s3Key: String,
     ): PresignedDownloadResponse {
-        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication)
+        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication, RanchPermission.LECTURA)
         return generatePresignedDownloadUseCase.execute(
             GeneratePresignedDownloadCommand(
                 ranchId = ranchId,
@@ -82,9 +82,6 @@ class MediaController(
             ),
         ).toResponse()
     }
-
-    private fun invalidPayload(field: String) =
-        DomainValidationException("VALIDATION_ERROR", "Campo obligatorio faltante: $field.")
 
     private fun PresignedUploadResult.toResponse() = PresignedUploadResponse(
         uploadUrl = uploadUrl,

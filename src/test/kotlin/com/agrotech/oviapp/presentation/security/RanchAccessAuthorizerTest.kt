@@ -48,14 +48,14 @@ class RanchAccessAuthorizerTest {
         given(ranchMembershipPort.resolveAccess("owner_1", ranchId)).willReturn(RanchAccess(Role.OWNER))
 
         interceptor.preHandle(req, res, Any())
-        val authorizedRanch = authorizer.requireAuthorizedRanchId(ownerAuth)
+        val authorizedRanch = authorizer.requireAuthorizedRanchId(ownerAuth, RanchPermission.LECTURA)
 
         assertEquals(ranchId, authorizedRanch)
         verify(ranchMembershipPort, times(1)).resolveAccess("owner_1", ranchId)
     }
 
     @Test
-    fun `enforces optional requiredPermission for WORKER_BRANCH`() {
+    fun `enforces requiredPermission for WORKER_BRANCH`() {
         val req = mock(HttpServletRequest::class.java)
         val res = mock(HttpServletResponse::class.java)
         given(req.getHeader(RanchContextInterceptor.HEADER_ACTIVE_RANCH)).willReturn(ranchId.toString())
@@ -67,6 +67,7 @@ class RanchAccessAuthorizerTest {
         interceptor.preHandle(req, res, Any())
 
         assertEquals(ranchId, authorizer.requireAuthorizedRanchId(workerAuth, RanchPermission.LECTURA))
+        assertEquals(ranchId, authorizer.requireAuthorizedAccess(workerAuth, RanchPermission.LECTURA).ranchId)
         val ex = assertThrows(ForbiddenAccessException::class.java) {
             authorizer.requireAuthorizedRanchId(workerAuth, RanchPermission.EDICION)
         }
@@ -77,7 +78,7 @@ class RanchAccessAuthorizerTest {
     @Test
     fun `rejects missing header, invalid UUID, and anonymous authentication`() {
         val missingEx = assertThrows(DomainValidationException::class.java) {
-            authorizer.requireAuthorizedRanchId(ownerAuth)
+            authorizer.requireAuthorizedRanchId(ownerAuth, RanchPermission.LECTURA)
         }
         assertEquals("MISSING_RANCH_CONTEXT", missingEx.code)
 
@@ -87,7 +88,7 @@ class RanchAccessAuthorizerTest {
         interceptor.preHandle(req, res, Any())
 
         val invalidEx = assertThrows(DomainValidationException::class.java) {
-            authorizer.requireAuthorizedRanchId(ownerAuth)
+            authorizer.requireAuthorizedRanchId(ownerAuth, RanchPermission.LECTURA)
         }
         assertEquals("INVALID_RANCH_CONTEXT", invalidEx.code)
 
@@ -96,7 +97,7 @@ class RanchAccessAuthorizerTest {
 
         val anonymous = AnonymousAuthenticationToken("key", "anonymousUser", listOf(SimpleGrantedAuthority("ROLE_ANONYMOUS")))
         val anonEx = assertThrows(ForbiddenAccessException::class.java) {
-            authorizer.requireAuthorizedRanchId(anonymous)
+            authorizer.requireAuthorizedRanchId(anonymous, RanchPermission.LECTURA)
         }
         assertEquals("RANCH_ACCESS_DENIED", anonEx.code)
         verifyNoInteractions(ranchMembershipPort)

@@ -7,6 +7,7 @@ import com.agrotech.oviapp.domain.model.LifeStage
 import com.agrotech.oviapp.domain.model.ParturitionType
 import com.agrotech.oviapp.domain.model.ReproductiveStatus
 import com.agrotech.oviapp.domain.model.Sex
+import com.agrotech.oviapp.domain.service.RanchS3KeyPolicy
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -369,39 +370,26 @@ object AnimalPolicy {
         }
     }
 
+    fun validateRequiredPhotoS3Key(
+        rawKey: String,
+        ranchId: UUID,
+    ): String =
+        RanchS3KeyPolicy.validate(
+            s3Key = rawKey,
+            ranchId = ranchId,
+            invalidCode = "INVALID_PHOTO_S3_KEY",
+            onWrongRanch = {
+                DomainValidationException(
+                    code = "INVALID_PHOTO_S3_KEY",
+                    message = "La clave de fotografía S3 debe pertenecer al rancho activo.",
+                )
+            },
+        )
+
     fun validatePhotoS3Key(
         rawKey: String?,
         ranchId: UUID,
-    ): String? {
-        if (rawKey == null) return null
-        if (rawKey.isBlank() ||
-            rawKey != rawKey.trim() ||
-            rawKey.contains("..") ||
-            rawKey.contains("\\") ||
-            rawKey.contains("\u0000") ||
-            rawKey.contains("//")
-        ) {
-            throw DomainValidationException(
-                code = "INVALID_PHOTO_S3_KEY",
-                message = "La clave de fotografía S3 contiene caracteres o secuencias inválidas.",
-            )
-        }
-        val expectedPrefix = "$ranchId/"
-        if (!rawKey.startsWith(expectedPrefix)) {
-            throw DomainValidationException(
-                code = "INVALID_PHOTO_S3_KEY",
-                message = "La clave de fotografía S3 debe pertenecer al rancho activo.",
-            )
-        }
-        val relativeKey = rawKey.removePrefix(expectedPrefix)
-        if (relativeKey.isBlank() || relativeKey.endsWith("/")) {
-            throw DomainValidationException(
-                code = "INVALID_PHOTO_S3_KEY",
-                message = "La clave de fotografía S3 es inválida.",
-            )
-        }
-        return rawKey
-    }
+    ): String? = rawKey?.let { validateRequiredPhotoS3Key(it, ranchId) }
 
     fun validatePagination(page: Int, size: Int) {
         if (page < 0 || size !in MIN_PAGE_SIZE..MAX_PAGE_SIZE) {

@@ -93,13 +93,13 @@ class SyncController(
         @Valid @RequestBody request: SyncBatchRequest,
     ): SyncBatchResponse {
         val authorized = ranchAccessAuthorizer.requireAuthorizedAccess(authentication, RanchPermission.CAPTURA)
-        val rawMutations = request.mutations ?: throw invalidPayload("mutations")
+        val rawMutations = request.mutations ?: throw DomainValidationException.missingField("mutations")
         val mutations = rawMutations.map { item ->
             SyncBatchMutation(
-                mutationId = item.mutationId ?: throw invalidPayload("mutationId"),
-                entityType = item.entityType ?: throw invalidPayload("entityType"),
-                operation = item.operation ?: throw invalidPayload("operation"),
-                occurredAt = item.occurredAt ?: throw invalidPayload("occurredAt"),
+                mutationId = item.mutationId ?: throw DomainValidationException.missingField("mutationId"),
+                entityType = item.entityType ?: throw DomainValidationException.missingField("entityType"),
+                operation = item.operation ?: throw DomainValidationException.missingField("operation"),
+                occurredAt = item.occurredAt ?: throw DomainValidationException.missingField("occurredAt"),
                 payloadJson = extractPayloadJson(item.payloadJson),
             )
         }
@@ -118,7 +118,7 @@ class SyncController(
 
     private fun extractPayloadJson(node: JsonNode?): String {
         if (node == null || node.isNull) {
-            throw invalidPayload("payloadJson")
+            throw DomainValidationException.missingField("payloadJson")
         }
         return when {
             node.isTextual -> node.asText().takeIf { it.isNotBlank() }
@@ -133,9 +133,6 @@ class SyncController(
 
     private fun resolveActorRole(authentication: Authentication?, fallback: Role): Role =
         (authentication?.details as? JwtClaims)?.role ?: fallback
-
-    private fun invalidPayload(field: String) =
-        DomainValidationException("VALIDATION_ERROR", "Campo obligatorio faltante: $field.")
 
     private fun SyncBatchResult.toResponse() = SyncBatchResponse(
         ranchId = ranchId,

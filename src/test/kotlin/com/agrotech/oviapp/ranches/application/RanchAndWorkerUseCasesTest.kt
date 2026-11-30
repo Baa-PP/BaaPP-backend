@@ -123,14 +123,14 @@ class RanchAndWorkerUseCasesTest {
                 ranchId = ranchA,
                 username = "  capataz_1 ",
                 rawPassword = "Password123!",
-                permissions = mapOf("read_inventory" to true, "capture_weights" to true),
+                permissions = mapOf("lectura" to true, "captura" to true),
             ),
         )
 
         assertEquals("capataz_1", created.username)
         assertTrue(created.active)
         assertEquals("bcrypt:Password123!", workerRepo.hashesById[created.id])
-        assertEquals(mapOf("read_inventory" to true, "capture_weights" to true), created.permissions)
+        assertEquals(mapOf("lectura" to true, "captura" to true), created.permissions)
 
         assertThrows(BusinessConflictException::class.java) {
             useCase.execute(CreateRanchWorkerCommand("owner_a", ranchA, "capataz_1", "Password123!", emptyMap()))
@@ -139,6 +139,36 @@ class RanchAndWorkerUseCasesTest {
             useCase.execute(CreateRanchWorkerCommand("owner_a", ranchA, "capataz_3", "á".repeat(37), emptyMap()))
         }
         assertFalse(workerRepo.existsByUsername("capataz_3"))
+        assertEquals(
+            "INVALID_WORKER_PERMISSIONS",
+            assertThrows(DomainValidationException::class.java) {
+                useCase.execute(
+                    CreateRanchWorkerCommand(
+                        "owner_a",
+                        ranchA,
+                        "capataz_bad_key",
+                        "Password123!",
+                        mapOf("unknown_perm" to true),
+                    ),
+                )
+            }.code,
+        )
+        assertEquals(
+            "INVALID_WORKER_PERMISSIONS",
+            assertThrows(DomainValidationException::class.java) {
+                useCase.execute(
+                    CreateRanchWorkerCommand(
+                        "owner_a",
+                        ranchA,
+                        "capataz_bad_val",
+                        "Password123!",
+                        mapOf("lectura" to "yes"),
+                    ),
+                )
+            }.code,
+        )
+        assertFalse(workerRepo.existsByUsername("capataz_bad_key"))
+        assertFalse(workerRepo.existsByUsername("capataz_bad_val"))
         assertThrows(ForbiddenAccessException::class.java) {
             useCase.execute(CreateRanchWorkerCommand("assoc", ranchA, "capataz_2", "Password123!", emptyMap()))
         }
@@ -153,7 +183,7 @@ class RanchAndWorkerUseCasesTest {
             ranchId = ranchA,
             username = "capataz_1",
             active = true,
-            permissions = mapOf("read_inventory" to true),
+            permissions = mapOf("lectura" to true),
             createdAt = fixedNow,
         )
         val workerRepo = FakeRanchWorkerRepositoryPort(worker)
@@ -165,18 +195,32 @@ class RanchAndWorkerUseCasesTest {
                 ranchId = ranchA,
                 workerId = workerId,
                 active = false,
-                permissions = mapOf("read_inventory" to true, "export" to false),
+                permissions = mapOf("lectura" to true, "exportacion" to false),
             ),
         )
 
         assertTrue(workerRepo.lockedIds.contains(workerId))
         assertFalse(updated.active)
-        assertEquals(mapOf("read_inventory" to true, "export" to false), updated.permissions)
+        assertEquals(mapOf("lectura" to true, "exportacion" to false), updated.permissions)
         assertTrue(workerRepo.revokedTokensForUsers.contains(workerId))
 
         assertThrows(DomainValidationException::class.java) {
             useCase.execute(UpdateRanchWorkerCommand("owner_a", ranchA, workerId, active = null, permissions = null))
         }
+        assertEquals(
+            "INVALID_WORKER_PERMISSIONS",
+            assertThrows(DomainValidationException::class.java) {
+                useCase.execute(
+                    UpdateRanchWorkerCommand(
+                        "owner_a",
+                        ranchA,
+                        workerId,
+                        active = null,
+                        permissions = mapOf("lectura" to 1),
+                    ),
+                )
+            }.code,
+        )
         assertThrows(ResourceNotFoundException::class.java) {
             useCase.execute(UpdateRanchWorkerCommand("owner_a", ranchA, UUID.randomUUID(), active = true, permissions = null))
         }
@@ -191,7 +235,7 @@ class RanchAndWorkerUseCasesTest {
             ranchId = ranchA,
             username = "capataz_1",
             active = true,
-            permissions = mapOf("read_inventory" to true),
+            permissions = mapOf("lectura" to true),
             createdAt = fixedNow,
         )
         val workerRepo = FakeRanchWorkerRepositoryPort(worker).apply {
@@ -208,13 +252,13 @@ class RanchAndWorkerUseCasesTest {
                 ranchId = ranchA,
                 workerId = workerId,
                 active = null,
-                permissions = mapOf("read_inventory" to false),
+                permissions = mapOf("lectura" to false),
             ),
         )
 
         assertFalse(updated.active)
-        assertFalse(workerRepo.findByIdAndRanchId(workerId, ranchA)!!.active)
-        assertEquals(mapOf("read_inventory" to false), updated.permissions)
+        assertFalse(workerRepo.storedWorker(workerId)!!.active)
+        assertEquals(mapOf("lectura" to false), updated.permissions)
     }
 
     private class FakeRanchActorPort(vararg actors: RanchActor) : RanchActorPort {
@@ -253,16 +297,10 @@ class RanchAndWorkerUseCasesTest {
             store[workerId]?.let { store[workerId] = it.copy(active = false) }
         }
 
+        fun storedWorker(workerId: UUID): RanchWorker? = store[workerId]
+
         override fun findAllByRanchId(ranchId: UUID): List<RanchWorker> =
             store.values.filter { it.ranchId == ranchId }.sortedBy { it.username }
-
-        override fun findByIdAndRanchId(workerId: UUID, ranchId: UUID): RanchWorker? =
-            store[workerId]?.takeIf { it.ranchId == ranchId }
-
-        override fun findByIdAndRanchIdForUpdate(workerId: UUID, ranchId: UUID): RanchWorker? {
-            lockedIds += workerId
-            return findByIdAndRanchId(workerId, ranchId)
-        }
 
         override fun existsByUsername(username: String): Boolean =
             store.values.any { it.username == username }
@@ -277,8 +315,9 @@ class RanchAndWorkerUseCasesTest {
             workerId: UUID,
             ranchId: UUID,
             active: Boolean?,
-            permissions: Map<String, Any?>?,
+            permissions: Map<String, Boolean>?,
         ): RanchWorker? {
+            lockedIds += workerId
             onBeforeUpdate?.invoke(workerId)
             val current = store[workerId]?.takeIf { it.ranchId == ranchId } ?: return null
             val next = current.copy(

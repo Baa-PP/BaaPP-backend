@@ -8,7 +8,12 @@ sealed class DomainException(
 class DomainValidationException(
     code: String,
     message: String,
-) : DomainException(code, message)
+) : DomainException(code, message) {
+    companion object {
+        fun missingField(field: String): DomainValidationException =
+            DomainValidationException("VALIDATION_ERROR", "Campo obligatorio faltante: $field.")
+    }
+}
 
 class ResourceNotFoundException(
     code: String,

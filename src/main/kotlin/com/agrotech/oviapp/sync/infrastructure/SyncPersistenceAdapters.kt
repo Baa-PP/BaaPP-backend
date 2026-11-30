@@ -14,6 +14,7 @@ import com.agrotech.oviapp.infrastructure.persistence.entity.MutacionProcesadaEn
 import com.agrotech.oviapp.infrastructure.persistence.entity.PartoEntity
 import com.agrotech.oviapp.infrastructure.persistence.entity.PesajeEntity
 import com.agrotech.oviapp.infrastructure.persistence.entity.UsuarioEntity
+import com.agrotech.oviapp.infrastructure.persistence.findUniqueViolationConstraintName
 import com.agrotech.oviapp.sync.domain.DuplicateMutationException
 import com.agrotech.oviapp.sync.domain.ProcessedMutationPort
 import com.agrotech.oviapp.sync.domain.SyncAnimalCreatePayload
@@ -33,7 +34,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.ObjectMapper
 import jakarta.persistence.EntityManager
-import org.hibernate.exception.ConstraintViolationException
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
@@ -78,10 +78,7 @@ class ProcessedMutationJpaAdapter(
             entityManager.persist(entity)
             entityManager.flush()
         } catch (ex: RuntimeException) {
-            val isDuplicateMutation = generateSequence<Throwable>(ex) { it.cause }
-                .filterIsInstance<ConstraintViolationException>()
-                .any { it.sqlState == PG_UNIQUE_VIOLATION && it.constraintName == CONSTRAINT_MUTACION_PK }
-            if (isDuplicateMutation) {
+            if (ex.findUniqueViolationConstraintName() == CONSTRAINT_MUTACION_PK) {
                 throw DuplicateMutationException(mutationId)
             }
             throw ex
@@ -89,7 +86,6 @@ class ProcessedMutationJpaAdapter(
     }
 
     companion object {
-        private const val PG_UNIQUE_VIOLATION = "23505"
         private const val CONSTRAINT_MUTACION_PK = "mutaciones_procesadas_pkey"
     }
 }
@@ -199,11 +195,7 @@ class SyncBirthPersistenceAdapter(
         try {
             block()
         } catch (ex: RuntimeException) {
-            val constraintName = generateSequence<Throwable>(ex) { it.cause }
-                .filterIsInstance<ConstraintViolationException>()
-                .firstOrNull { it.sqlState == PG_UNIQUE_VIOLATION }
-                ?.constraintName
-            when (constraintName) {
+            when (ex.findUniqueViolationConstraintName()) {
                 CONSTRAINT_PARTOS_PK -> throw BusinessConflictException(
                     code = "BIRTH_ID_ALREADY_EXISTS",
                     message = "Ya existe un parto registrado con el identificador proporcionado.",
@@ -230,7 +222,6 @@ class SyncBirthPersistenceAdapter(
     }
 
     companion object {
-        private const val PG_UNIQUE_VIOLATION = "23505"
         private const val CONSTRAINT_PARTOS_PK = "partos_pkey"
         private const val CONSTRAINT_ANIMALES_PK = "animales_pkey"
         private const val CONSTRAINT_FOLIO = "animales_rancho_id_folio_interno_key"

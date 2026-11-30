@@ -24,9 +24,6 @@ class RanchMembershipJpaAdapter(
     private val asociacionRanchoRepository: AsociacionRanchoJpaRepository,
 ) : RanchMembershipPort {
 
-    override fun hasAccess(principalIdentifier: String, ranchId: UUID): Boolean =
-        resolveAccess(principalIdentifier, ranchId) != null
-
     override fun resolveAccess(principalIdentifier: String, ranchId: UUID): RanchAccess? {
         if (principalIdentifier.isBlank()) return null
         val user = findUser(principalIdentifier) ?: return null
@@ -37,8 +34,8 @@ class RanchMembershipJpaAdapter(
             Role.OWNER, Role.WORKER_BRANCH -> user.ranchoId == ranchId
             Role.VET_TECHNICIAN, Role.ASSOCIATION_SUPERUSER -> {
                 val asociacionId = user.asociacionId
-                asociacionId != null &&
-                    asociacionRanchoRepository.existsByIdAsociacionIdAndIdRanchoId(asociacionId, ranchId)
+                user.ranchoId == ranchId ||
+                    (asociacionId != null && asociacionRanchoRepository.existsByIdAsociacionIdAndIdRanchoId(asociacionId, ranchId))
             }
         }
 
