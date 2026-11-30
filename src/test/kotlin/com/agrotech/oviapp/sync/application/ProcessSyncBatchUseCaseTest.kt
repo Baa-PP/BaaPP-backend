@@ -505,6 +505,56 @@ class ProcessSyncBatchUseCaseTest {
         assertTrue(store.births.isEmpty())
     }
 
+    @Test
+    fun `rejects birth mutation with blank evidencePhotoS3Key with INVALID_PHOTO_S3_KEY`() {
+        val damId = UUID.randomUUID()
+        store.animals[damId] = AnimalRecord(
+            id = damId,
+            ranchId = ranchId,
+            folioInterno = "MADRE-BLANK-EVID",
+            breed = "Dorper",
+            color = "Blanco",
+            sex = Sex.FEMALE,
+            birthDate = LocalDate.of(2024, 1, 1),
+            lifeStage = LifeStage.ADULT,
+            reproductiveStatus = ReproductiveStatus.PREGNANT,
+            status = AnimalStatus.ACTIVE,
+            updatedAt = fixedInstant,
+        )
+
+        val blankEvidenceJson = """
+            {
+              "damId": "$damId",
+              "birthDate": "2026-10-12",
+              "liveBornCount": 1,
+              "stillbornCount": 0,
+              "evidencePhotoS3Key": "   ",
+              "lambs": [
+                {
+                  "folioInterno": "CRIA-BLANK-FOTO",
+                  "breed": "Dorper",
+                  "color": "Blanco",
+                  "sex": "FEMALE"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = useCase.execute(
+            SyncBatchCommand(
+                ranchId = ranchId,
+                actorUsername = "owner_1",
+                actorRole = Role.OWNER,
+                canEditAnimals = true,
+                mutations = listOf(mutation(UUID.randomUUID(), SyncEntityType.BIRTH_EVENT, SyncOperation.CREATE, blankEvidenceJson)),
+            ),
+        )
+
+        assertEquals(1, result.rejectedCount)
+        assertEquals("INVALID_PHOTO_S3_KEY", result.results.single().errorCode)
+        assertTrue(store.births.isEmpty())
+    }
+
     private fun mutation(
         id: UUID,
         entityType: SyncEntityType,

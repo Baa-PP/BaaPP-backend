@@ -43,7 +43,7 @@ class RegisterSyncBirthUseCase(
             )
         }
 
-        val rawEvidencePhotoKey = payload.evidencePhotoS3Key?.takeIf { it.isNotBlank() }
+        val rawEvidencePhotoKey = payload.evidencePhotoS3Key
             ?: throw DomainValidationException(
                 code = "MISSING_BIRTH_EVIDENCE",
                 message = "Evidencia fotográfica obligatoria para registrar un nacimiento.",
