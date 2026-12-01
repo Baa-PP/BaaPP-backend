@@ -1,6 +1,6 @@
 package com.agrotech.oviapp.ranches.presentation
 
-import com.agrotech.oviapp.domain.exception.ForbiddenAccessException
+import com.agrotech.oviapp.presentation.security.RanchContextInterceptor
 import com.agrotech.oviapp.ranches.application.CreateRanchWorkerCommand
 import com.agrotech.oviapp.ranches.application.CreateRanchWorkerUseCase
 import com.agrotech.oviapp.ranches.application.ListAccessibleRanchesUseCase
@@ -59,7 +59,7 @@ data class RanchWorkerResponse(
     val ranchId: UUID,
     val username: String,
     val active: Boolean,
-    val permissions: Map<String, Any?>,
+    val permissions: Map<String, Boolean>,
     val createdAt: Instant,
 )
 
@@ -165,11 +165,8 @@ class RanchesController(
     }
 
     private fun requirePrincipalIdentifier(authentication: Authentication?): String =
-        authentication
-            ?.takeIf { it.isAuthenticated }
-            ?.name
-            ?.takeIf { it.isNotBlank() }
-            ?: throw ForbiddenAccessException("RANCH_ACCESS_DENIED", "El usuario autenticado no tiene acceso activo.")
+        RanchContextInterceptor.extractAuthenticatedPrincipal(authentication)
+            ?: throw RanchContextInterceptor.ranchAccessDeniedException()
 
     private fun RanchProfile.toResponse() = RanchProfileResponse(
         id = id,

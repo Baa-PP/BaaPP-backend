@@ -3,6 +3,7 @@ package com.agrotech.oviapp.ranches.domain
 import com.agrotech.oviapp.domain.exception.DomainValidationException
 import com.agrotech.oviapp.domain.exception.ForbiddenAccessException
 import com.agrotech.oviapp.domain.model.Role
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.util.UUID
@@ -81,6 +82,28 @@ class RanchPolicyTest {
             assertThrows(ForbiddenAccessException::class.java) {
                 RanchPolicy.requireCanManageWorkers(forbiddenActor, ranchA)
             }
+        }
+    }
+
+    @Test
+    fun `validateWorkerPermissions accepts canonical boolean keys and rejects unknown keys or non-booleans`() {
+        val validated = RanchPolicy.validateWorkerPermissions(
+            mapOf("lectura" to true, "captura" to false, "edicion" to false, "exportacion" to true),
+        )
+        assertEquals(mapOf("lectura" to true, "captura" to false, "edicion" to false, "exportacion" to true), validated)
+        assertEquals(emptyMap<String, Boolean>(), RanchPolicy.validateWorkerPermissions(emptyMap()))
+
+        listOf(
+            mapOf("read_inventory" to true),
+            mapOf("admin" to true),
+            mapOf("lectura" to "true"),
+            mapOf("captura" to 1),
+            mapOf("edicion" to null),
+        ).forEach { invalid ->
+            val ex = assertThrows(DomainValidationException::class.java) {
+                RanchPolicy.validateWorkerPermissions(invalid)
+            }
+            assertEquals("INVALID_WORKER_PERMISSIONS", ex.code)
         }
     }
 

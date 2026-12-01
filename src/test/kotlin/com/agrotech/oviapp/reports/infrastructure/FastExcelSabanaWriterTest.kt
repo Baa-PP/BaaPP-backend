@@ -83,6 +83,57 @@ class FastExcelSabanaWriterTest {
         }
     }
 
+    @Test
+    fun `prefixes spreadsheet formula triggers with apostrophe without altering normal text`() {
+        val output = ByteArrayOutputStream()
+        val dangerousRow = sampleRow(folio = "=CMD|' /C calc'!A0", sexo = "\tHEMBRA", scrotal = null).copy(
+            adn = "+1+1",
+            chipSiniiga = "-484000123",
+            tipoDestete = "@SUM(A1:A2)",
+            padreFolioInterno = "\r=2+2",
+            folioPadreUno = "=HYPERLINK(\"http://evil\")",
+            madreFolioInterno = "+MADRE",
+            folioMadreUno = "-123",
+            raza = "@DORPER",
+            tipoParto = "\tSIMPLE",
+            concepcion = "\rMN",
+            color = "-BLANCO",
+        )
+        val safeRow = sampleRow(folio = "F-1", sexo = "MACHO", scrotal = BigDecimal("30.00"))
+
+        writer.writeXlsx(output) { emit ->
+            emit(dangerousRow)
+            emit(safeRow)
+        }
+
+        ReadableWorkbook(ByteArrayInputStream(output.toByteArray())).use { workbook ->
+            workbook.firstSheet.openStream().use { stream ->
+                val rows = stream.toList()
+                assertEquals(3, rows.size)
+
+                val neutralized = rows[1]
+                assertEquals("'=CMD|' /C calc'!A0", neutralized.getCellText(0))
+                assertEquals("'+1+1", neutralized.getCellText(1))
+                assertEquals("'-484000123", neutralized.getCellText(2))
+                assertEquals("'@SUM(A1:A2)", neutralized.getCellText(13))
+                assertEquals("'\r=2+2", neutralized.getCellText(14))
+                assertEquals("'=HYPERLINK(\"http://evil\")", neutralized.getCellText(15))
+                assertEquals("'+MADRE", neutralized.getCellText(16))
+                assertEquals("'-123", neutralized.getCellText(17))
+                assertEquals("'@DORPER", neutralized.getCellText(18))
+                assertEquals("'\tSIMPLE", neutralized.getCellText(19))
+                assertEquals("'\rMN", neutralized.getCellText(20))
+                assertEquals("'-BLANCO", neutralized.getCellText(21))
+                assertEquals("'\tHEMBRA", neutralized.getCellText(22))
+
+                val normal = rows[2]
+                assertEquals("F-1", normal.getCellText(0))
+                assertEquals("DORPER", normal.getCellText(18))
+                assertEquals("MACHO", normal.getCellText(22))
+            }
+        }
+    }
+
     private fun sampleRow(folio: String, sexo: String, scrotal: BigDecimal?) = SabanaRow(
         folio = folio,
         adn = "ADN-$folio",

@@ -303,7 +303,7 @@ class AnimalsController(
         @RequestParam(name = "page", defaultValue = "0") page: Int,
         @RequestParam(name = "size", defaultValue = "20") size: Int,
     ): AnimalPageResponse {
-        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication)
+        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication, RanchPermission.LECTURA)
         return listAnimalsUseCase.execute(
             ListAnimalsQuery(
                 ranchId = ranchId,
@@ -326,7 +326,7 @@ class AnimalsController(
         authentication: Authentication?,
         @PathVariable("id") animalId: UUID,
     ): AnimalDetailResponse {
-        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication)
+        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication, RanchPermission.LECTURA)
         return getAnimalDetailUseCase.execute(ranchId = ranchId, animalId = animalId).toResponse()
     }
 
@@ -336,7 +336,7 @@ class AnimalsController(
         authentication: Authentication?,
         @Valid @RequestBody request: CreateAnimalRequest,
     ): ResponseEntity<AnimalResponse> {
-        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication)
+        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication, RanchPermission.CAPTURA)
         val created = createAnimalUseCase.execute(
             CreateAnimalCommand(
                 id = request.id,
@@ -347,8 +347,8 @@ class AnimalsController(
                 adn = request.adn,
                 breed = request.breed,
                 color = request.color,
-                sex = request.sex ?: throw invalidPayload("sex"),
-                birthDate = request.birthDate ?: throw invalidPayload("birthDate"),
+                sex = request.sex ?: throw DomainValidationException.missingField("sex"),
+                birthDate = request.birthDate ?: throw DomainValidationException.missingField("birthDate"),
                 weaningDate = request.weaningDate,
                 entryReason = request.entryReason,
                 criador = request.criador,
@@ -358,8 +358,8 @@ class AnimalsController(
                 damId = request.damId,
                 externalSireFolio = request.externalSireFolio,
                 externalDamFolio = request.externalDamFolio,
-                lifeStage = request.lifeStage ?: throw invalidPayload("lifeStage"),
-                reproductiveStatus = request.reproductiveStatus ?: throw invalidPayload("reproductiveStatus"),
+                lifeStage = request.lifeStage ?: throw DomainValidationException.missingField("lifeStage"),
+                reproductiveStatus = request.reproductiveStatus ?: throw DomainValidationException.missingField("reproductiveStatus"),
                 status = request.status,
                 mortalityDate = request.mortalityDate,
                 mortalityCause = request.mortalityCause,
@@ -377,7 +377,7 @@ class AnimalsController(
         @PathVariable("id") animalId: UUID,
         @Valid @RequestBody request: UpdateAnimalRequest,
     ): AnimalResponse {
-        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication)
+        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication, RanchPermission.EDICION)
         return updateAnimalUseCase.execute(
             UpdateAnimalCommand(
                 animalId = animalId,
@@ -388,8 +388,8 @@ class AnimalsController(
                 adn = request.adn,
                 breed = request.breed,
                 color = request.color,
-                sex = request.sex ?: throw invalidPayload("sex"),
-                birthDate = request.birthDate ?: throw invalidPayload("birthDate"),
+                sex = request.sex ?: throw DomainValidationException.missingField("sex"),
+                birthDate = request.birthDate ?: throw DomainValidationException.missingField("birthDate"),
                 weaningDate = request.weaningDate,
                 entryReason = request.entryReason,
                 criador = request.criador,
@@ -399,8 +399,8 @@ class AnimalsController(
                 damId = request.damId,
                 externalSireFolio = request.externalSireFolio,
                 externalDamFolio = request.externalDamFolio,
-                lifeStage = request.lifeStage ?: throw invalidPayload("lifeStage"),
-                reproductiveStatus = request.reproductiveStatus ?: throw invalidPayload("reproductiveStatus"),
+                lifeStage = request.lifeStage ?: throw DomainValidationException.missingField("lifeStage"),
+                reproductiveStatus = request.reproductiveStatus ?: throw DomainValidationException.missingField("reproductiveStatus"),
                 status = request.status,
                 mortalityDate = request.mortalityDate,
                 mortalityCause = request.mortalityCause,
@@ -409,9 +409,6 @@ class AnimalsController(
             ),
         ).toResponse()
     }
-
-    private fun invalidPayload(field: String) =
-        DomainValidationException("VALIDATION_ERROR", "Campo obligatorio faltante: $field.")
 
     private fun AnimalPage.toResponse() = AnimalPageResponse(
         items = items.map { it.toResponse() },

@@ -14,7 +14,7 @@ import org.springframework.security.core.Authentication
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
 import org.springframework.web.method.HandlerMethod
-import org.springframework.web.servlet.HandlerInterceptor
+import org.springframework.web.servlet.AsyncHandlerInterceptor
 import java.util.UUID
 
 internal data class VerifiedRanchContext(
@@ -26,7 +26,7 @@ internal data class VerifiedRanchContext(
 @Component
 class RanchContextInterceptor(
     private val ranchMembershipPort: RanchMembershipPort? = null,
-) : HandlerInterceptor {
+) : AsyncHandlerInterceptor {
 
     private val log = LoggerFactory.getLogger(RanchContextInterceptor::class.java)
 
@@ -111,6 +111,14 @@ class RanchContextInterceptor(
         activeRanchHolder.set(rawRanchId)
         verifiedContextHolder.set(VerifiedRanchContext(principalIdentifier, ranchId, access))
         return true
+    }
+
+    override fun afterConcurrentHandlingStarted(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        handler: Any,
+    ) {
+        clearContext()
     }
 
     override fun afterCompletion(

@@ -67,6 +67,12 @@ class ProcessSyncBatchUseCaseTest {
         val updateAnimal = UpdateAnimalUseCase(store.animalPort)
         val registerWeight = RegisterWeightUseCase(store.weightingPort, store.weightRepo)
         val confirmWeaning = ConfirmWeaningUseCase(store.weightingPort, store.weightRepo)
+        val registerSyncBirth = RegisterSyncBirthUseCase(
+            animalRepository = store.animalPort,
+            weightRepository = store.weightRepo,
+            birthPersistencePort = store,
+            clock = fixedClock,
+        )
         useCase = ProcessSyncBatchUseCase(
             processedMutationPort = store,
             payloadParser = SyncPayloadParserAdapter(mapper),
@@ -75,9 +81,7 @@ class ProcessSyncBatchUseCaseTest {
             updateAnimalUseCase = updateAnimal,
             registerWeightUseCase = registerWeight,
             confirmWeaningUseCase = confirmWeaning,
-            animalRepository = store.animalPort,
-            weightRepository = store.weightRepo,
-            birthPersistencePort = store,
+            registerSyncBirthUseCase = registerSyncBirth,
             clock = fixedClock,
         )
     }
@@ -452,6 +456,105 @@ class ProcessSyncBatchUseCaseTest {
         assertEquals(SyncMutationStatus.ALREADY_PROCESSED, result.results.single().status)
     }
 
+    @Test
+    fun `rejects birth mutation without evidencePhotoS3Key with MISSING_BIRTH_EVIDENCE`() {
+        val damId = UUID.randomUUID()
+        store.animals[damId] = AnimalRecord(
+            id = damId,
+            ranchId = ranchId,
+            folioInterno = "MADRE-EVID",
+            breed = "Dorper",
+            color = "Blanco",
+            sex = Sex.FEMALE,
+            birthDate = LocalDate.of(2024, 1, 1),
+            lifeStage = LifeStage.ADULT,
+            reproductiveStatus = ReproductiveStatus.PREGNANT,
+            status = AnimalStatus.ACTIVE,
+            updatedAt = fixedInstant,
+        )
+
+        val missingEvidenceJson = """
+            {
+              "damId": "$damId",
+              "birthDate": "2026-10-12",
+              "liveBornCount": 1,
+              "stillbornCount": 0,
+              "lambs": [
+                {
+                  "folioInterno": "CRIA-NO-FOTO",
+                  "breed": "Dorper",
+                  "color": "Blanco",
+                  "sex": "FEMALE"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = useCase.execute(
+            SyncBatchCommand(
+                ranchId = ranchId,
+                actorUsername = "owner_1",
+                actorRole = Role.OWNER,
+                canEditAnimals = true,
+                mutations = listOf(mutation(UUID.randomUUID(), SyncEntityType.BIRTH_EVENT, SyncOperation.CREATE, missingEvidenceJson)),
+            ),
+        )
+
+        assertEquals(1, result.rejectedCount)
+        assertEquals("MISSING_BIRTH_EVIDENCE", result.results.single().errorCode)
+        assertTrue(store.births.isEmpty())
+    }
+
+    @Test
+    fun `rejects birth mutation with blank evidencePhotoS3Key with INVALID_PHOTO_S3_KEY`() {
+        val damId = UUID.randomUUID()
+        store.animals[damId] = AnimalRecord(
+            id = damId,
+            ranchId = ranchId,
+            folioInterno = "MADRE-BLANK-EVID",
+            breed = "Dorper",
+            color = "Blanco",
+            sex = Sex.FEMALE,
+            birthDate = LocalDate.of(2024, 1, 1),
+            lifeStage = LifeStage.ADULT,
+            reproductiveStatus = ReproductiveStatus.PREGNANT,
+            status = AnimalStatus.ACTIVE,
+            updatedAt = fixedInstant,
+        )
+
+        val blankEvidenceJson = """
+            {
+              "damId": "$damId",
+              "birthDate": "2026-10-12",
+              "liveBornCount": 1,
+              "stillbornCount": 0,
+              "evidencePhotoS3Key": "   ",
+              "lambs": [
+                {
+                  "folioInterno": "CRIA-BLANK-FOTO",
+                  "breed": "Dorper",
+                  "color": "Blanco",
+                  "sex": "FEMALE"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = useCase.execute(
+            SyncBatchCommand(
+                ranchId = ranchId,
+                actorUsername = "owner_1",
+                actorRole = Role.OWNER,
+                canEditAnimals = true,
+                mutations = listOf(mutation(UUID.randomUUID(), SyncEntityType.BIRTH_EVENT, SyncOperation.CREATE, blankEvidenceJson)),
+            ),
+        )
+
+        assertEquals(1, result.rejectedCount)
+        assertEquals("INVALID_PHOTO_S3_KEY", result.results.single().errorCode)
+        assertTrue(store.births.isEmpty())
+    }
+
     private fun mutation(
         id: UUID,
         entityType: SyncEntityType,
@@ -538,6 +641,16 @@ class ProcessSyncBatchUseCaseTest {
 
             override fun findByIdAndRanchIdForUpdate(animalId: UUID, ranchId: UUID): Animal? =
                 findByIdAndRanchId(animalId, ranchId)
+
+            override fun hasOtherLactatingOffspring(damId: UUID, excludedLambId: UUID, ranchId: UUID): Boolean =
+                animals.values.any {
+                    it.ranchId == ranchId &&
+                        it.damId == damId &&
+                        it.id != excludedLambId &&
+                        it.status == AnimalStatus.ACTIVE &&
+                        it.lifeStage == LifeStage.LAMB_LACTATING &&
+                        it.weaningDate == null
+                }
 
             override fun save(animal: Animal): Animal {
                 val existing = animals[animal.id]!!

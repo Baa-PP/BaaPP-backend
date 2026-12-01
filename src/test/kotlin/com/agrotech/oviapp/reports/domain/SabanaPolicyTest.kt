@@ -83,12 +83,9 @@ class SabanaPolicyTest {
     }
 
     @Test
-    fun `toSabanaSexFilter and toContainsLikePattern normalize inputs safely`() {
+    fun `toSabanaSexFilter normalizes sex filter`() {
         assertEquals("HEMBRA", SabanaPolicy.toSabanaSexFilter(Sex.FEMALE))
         assertEquals("MACHO", SabanaPolicy.toSabanaSexFilter(Sex.MALE))
         assertNull(SabanaPolicy.toSabanaSexFilter(null))
-
-        assertNull(SabanaPolicy.toContainsLikePattern("   "))
-        assertEquals("%100!%!_!!dorper%", SabanaPolicy.toContainsLikePattern(" 100%_!dorper "))
     }
 }

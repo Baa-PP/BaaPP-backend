@@ -19,6 +19,7 @@ import com.agrotech.oviapp.reports.domain.SabanaRow
 import com.agrotech.oviapp.reports.infrastructure.FastExcelSabanaWriter
 import org.dhatim.fastexcel.reader.ReadableWorkbook
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers
 import org.mockito.BDDMockito.given
@@ -101,6 +102,9 @@ class SabanaReportsSecurityTest {
             request { asyncStarted() }
         }.andReturn()
 
+        assertNull(RanchContextInterceptor.currentRanchId())
+        assertNull(RanchContextInterceptor.currentVerifiedContext())
+
         mockMvc.perform(asyncDispatch(mvcResult))
             .andExpect(status().isOk)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
@@ -124,6 +128,9 @@ class SabanaReportsSecurityTest {
         }.andExpect {
             request { asyncStarted() }
         }.andReturn()
+
+        assertNull(RanchContextInterceptor.currentRanchId())
+        assertNull(RanchContextInterceptor.currentVerifiedContext())
 
         val completed = mockMvc.perform(asyncDispatch(mvcResult))
             .andExpect(status().isOk)
@@ -154,6 +161,9 @@ class SabanaReportsSecurityTest {
         }.andExpect {
             request { asyncStarted() }
         }.andReturn()
+
+        assertNull(RanchContextInterceptor.currentRanchId())
+        assertNull(RanchContextInterceptor.currentVerifiedContext())
 
         mockMvc.perform(asyncDispatch(mvcResult))
             .andExpect(status().isOk)

@@ -104,7 +104,7 @@ class AnalyticsController(
     @GetMapping("/overview")
     @RequireRanchPermission(RanchPermission.LECTURA)
     fun overview(authentication: Authentication?): AnalyticsOverviewResponse {
-        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication)
+        val ranchId = ranchAccessAuthorizer.requireAuthorizedRanchId(authentication, RanchPermission.LECTURA)
         return getAnalyticsOverviewUseCase.execute(ranchId).toResponse()
     }
 

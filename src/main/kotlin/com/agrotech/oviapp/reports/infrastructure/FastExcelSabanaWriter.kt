@@ -46,7 +46,7 @@ class FastExcelSabanaWriter : SabanaWorkbookWriterPort {
 
     private fun writeDataRow(ws: Worksheet, r: Int, row: SabanaRow) {
         // A–C: identificadores de alta cardinalidad como inlineString para no acumularlos en la shared-string table
-        ws.inlineString(r, 0, row.folio)
+        ws.inlineString(r, 0, sanitizeSpreadsheetFormula(row.folio))
         writeOptionalInlineString(ws, r, 1, row.adn)
         // C: CHIP (484...) siempre como texto inline para no perder precisión numérica en Excel
         writeOptionalInlineString(ws, r, 2, row.chipSiniiga)
@@ -78,26 +78,29 @@ class FastExcelSabanaWriter : SabanaWorkbookWriterPort {
         writeOptionalInlineString(ws, r, 16, row.madreFolioInterno)
         writeOptionalInlineString(ws, r, 17, row.folioMadreUno)
         // S–W: atributos categóricos de baja cardinalidad → shared string
-        ws.value(r, 18, row.raza)
-        ws.value(r, 19, row.tipoParto)
-        ws.value(r, 20, row.concepcion)
-        ws.value(r, 21, row.color)
-        ws.value(r, 22, row.sexo)
+        ws.value(r, 18, sanitizeSpreadsheetFormula(row.raza))
+        ws.value(r, 19, sanitizeSpreadsheetFormula(row.tipoParto))
+        ws.value(r, 20, sanitizeSpreadsheetFormula(row.concepcion))
+        ws.value(r, 21, sanitizeSpreadsheetFormula(row.color))
+        ws.value(r, 22, sanitizeSpreadsheetFormula(row.sexo))
         // X: FECHA CORTE
         writeDate(ws, r, 23, row.fechaCorteIso)
     }
 
     private fun writeOptionalInlineString(ws: Worksheet, r: Int, c: Int, value: String?) {
         if (!value.isNullOrBlank()) {
-            ws.inlineString(r, c, value)
+            ws.inlineString(r, c, sanitizeSpreadsheetFormula(value))
         }
     }
 
     private fun writeOptionalSharedString(ws: Worksheet, r: Int, c: Int, value: String?) {
         if (!value.isNullOrBlank()) {
-            ws.value(r, c, value)
+            ws.value(r, c, sanitizeSpreadsheetFormula(value))
         }
     }
+
+    private fun sanitizeSpreadsheetFormula(value: String): String =
+        if (value.isNotEmpty() && value[0] in FORMULA_TRIGGER_CHARS) "'$value" else value
 
     private fun writeDate(ws: Worksheet, r: Int, c: Int, value: LocalDate) {
         ws.value(r, c, value)
@@ -130,5 +133,6 @@ class FastExcelSabanaWriter : SabanaWorkbookWriterPort {
         private const val ISO_DATE_FORMAT = "yyyy-mm-dd"
         private const val ONE_DECIMAL_FORMAT = "0.0"
         private const val TWO_DECIMAL_FORMAT = "0.00"
+        private val FORMULA_TRIGGER_CHARS = setOf('=', '+', '-', '@', '\t', '\r')
     }
 }

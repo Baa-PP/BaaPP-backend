@@ -106,7 +106,10 @@ class ConfirmWeaningUseCase(
 
         val motherTransitioned = lamb.damId?.let { damId ->
             val mother = animalPort.findByIdAndRanchIdForUpdate(damId, command.ranchId)
-            if (mother != null && mother.reproductiveStatus == ReproductiveStatus.LACTATING) {
+            if (mother != null &&
+                mother.reproductiveStatus == ReproductiveStatus.LACTATING &&
+                !animalPort.hasOtherLactatingOffspring(damId, lamb.id, command.ranchId)
+            ) {
                 animalPort.save(mother.copy(reproductiveStatus = ReproductiveStatus.EMPTY))
                 true
             } else {

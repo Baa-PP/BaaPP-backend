@@ -2,6 +2,7 @@ package com.agrotech.oviapp.ranches.domain
 
 import com.agrotech.oviapp.domain.exception.DomainValidationException
 import com.agrotech.oviapp.domain.exception.ForbiddenAccessException
+import com.agrotech.oviapp.domain.model.RanchPermission
 import com.agrotech.oviapp.domain.model.Role
 import java.time.Instant
 import java.util.UUID
@@ -33,7 +34,7 @@ data class RanchWorker(
     val ranchId: UUID,
     val username: String,
     val active: Boolean,
-    val permissions: Map<String, Any?>,
+    val permissions: Map<String, Boolean>,
     val createdAt: Instant,
 )
 
@@ -41,6 +42,27 @@ object RanchPolicy {
     val ALLOWED_WEANING_TARGET_DAYS: Set<Int> = setOf(60, 75, 90)
     private const val MIN_PASSWORD_CHARS = 8
     private const val MAX_BCRYPT_PASSWORD_BYTES = 72
+    private val ALLOWED_PERMISSION_KEYS: Set<String> = RanchPermission.entries.map { it.jsonKey }.toSet()
+
+    fun validateWorkerPermissions(permissions: Map<String, Any?>): Map<String, Boolean> {
+        val validated = linkedMapOf<String, Boolean>()
+        for ((key, value) in permissions) {
+            if (key !in ALLOWED_PERMISSION_KEYS) {
+                throw DomainValidationException(
+                    code = "INVALID_WORKER_PERMISSIONS",
+                    message = "Permiso no válido: '$key'. Permitidos: ${ALLOWED_PERMISSION_KEYS.sorted().joinToString(", ")}.",
+                )
+            }
+            if (value !is Boolean) {
+                throw DomainValidationException(
+                    code = "INVALID_WORKER_PERMISSIONS",
+                    message = "El permiso '$key' debe tener un valor booleano.",
+                )
+            }
+            validated[key] = value
+        }
+        return validated
+    }
 
     fun validateWeaningTargetDays(days: Int) {
         if (days !in ALLOWED_WEANING_TARGET_DAYS) {
@@ -112,15 +134,13 @@ interface RanchRepositoryPort {
 
 interface RanchWorkerRepositoryPort {
     fun findAllByRanchId(ranchId: UUID): List<RanchWorker>
-    fun findByIdAndRanchId(workerId: UUID, ranchId: UUID): RanchWorker?
-    fun findByIdAndRanchIdForUpdate(workerId: UUID, ranchId: UUID): RanchWorker?
     fun existsByUsername(username: String): Boolean
     fun create(worker: RanchWorker, passwordHash: String): RanchWorker
     fun updateWorker(
         workerId: UUID,
         ranchId: UUID,
         active: Boolean?,
-        permissions: Map<String, Any?>?,
+        permissions: Map<String, Boolean>?,
     ): RanchWorker?
     fun revokeActiveRefreshTokens(workerId: UUID, revokedAt: Instant)
 }

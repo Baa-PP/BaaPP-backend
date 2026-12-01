@@ -1,14 +1,12 @@
 package com.agrotech.oviapp.presentation.security
 
-import com.agrotech.oviapp.animals.presentation.AnimalsController
+import com.agrotech.oviapp.auth.presentation.AuthController
 import com.agrotech.oviapp.domain.model.RanchAccess
 import com.agrotech.oviapp.domain.model.RanchPermission
 import com.agrotech.oviapp.domain.port.RanchMembershipPort
-import com.agrotech.oviapp.media.presentation.MediaController
-import com.agrotech.oviapp.pedigree.presentation.PedigreeController
-import com.agrotech.oviapp.reports.presentation.SabanaReportsController
-import com.agrotech.oviapp.sync.presentation.SyncController
-import com.agrotech.oviapp.weights.presentation.WeightsController
+import com.agrotech.oviapp.notifications.presentation.NotificationsController
+import com.agrotech.oviapp.presentation.HealthController
+import com.agrotech.oviapp.ranches.presentation.RanchesController
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaMethod
 import com.tngtech.archunit.core.importer.ClassFileImporter
@@ -22,6 +20,8 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
 
 class RanchAuthorizationArchitectureTest {
 
@@ -90,14 +90,12 @@ class RanchAuthorizationArchitectureTest {
     }
 
     @Test
-    fun `ranch-scoped endpoints in AnimalsController, PedigreeController, WeightsController, and MediaController declare RequireRanchPermission`() {
-        val targetControllers = setOf(
-            AnimalsController::class.java.name,
-            PedigreeController::class.java.name,
-            WeightsController::class.java.name,
-            MediaController::class.java.name,
-            SabanaReportsController::class.java.name,
-            SyncController::class.java.name,
+    fun `all ranch-scoped RestController endpoints declare RequireRanchPermission`() {
+        val excludedControllers = setOf(
+            HealthController::class.java.name,
+            AuthController::class.java.name,
+            RanchesController::class.java.name,
+            NotificationsController::class.java.name,
         )
         val httpMappingAnnotations = listOf(
             GetMapping::class.java,
@@ -105,16 +103,19 @@ class RanchAuthorizationArchitectureTest {
             PutMapping::class.java,
             PatchMapping::class.java,
             DeleteMapping::class.java,
+            RequestMapping::class.java,
         )
         val ranchScopedHandlerMethod = object : DescribedPredicate<JavaMethod>("ranch-scoped controller handler method") {
             override fun test(method: JavaMethod): Boolean =
-                method.owner.name in targetControllers &&
+                method.owner.isAnnotatedWith(RestController::class.java) &&
+                    method.owner.name !in excludedControllers &&
                     httpMappingAnnotations.any { annotation -> method.isAnnotatedWith(annotation) }
         }
 
         methods()
             .that(ranchScopedHandlerMethod)
             .should().beAnnotatedWith(RequireRanchPermission::class.java)
+            .orShould().beDeclaredInClassesThat().areAnnotatedWith(RequireRanchPermission::class.java)
             .check(productionClasses)
     }
 }

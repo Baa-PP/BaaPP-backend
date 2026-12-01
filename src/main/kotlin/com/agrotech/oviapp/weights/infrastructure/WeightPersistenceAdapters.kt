@@ -10,13 +10,13 @@ import com.agrotech.oviapp.domain.model.ReproductiveStatus
 import com.agrotech.oviapp.domain.model.Sex
 import com.agrotech.oviapp.infrastructure.persistence.entity.AnimalEntity
 import com.agrotech.oviapp.infrastructure.persistence.entity.PesajeEntity
+import com.agrotech.oviapp.infrastructure.persistence.findUniqueViolationConstraintName
 import com.agrotech.oviapp.weights.domain.AnimalWeightingPort
 import com.agrotech.oviapp.weights.domain.WeightGainProjection
 import com.agrotech.oviapp.weights.domain.WeightMeasurement
 import com.agrotech.oviapp.weights.domain.WeightMilestone
 import com.agrotech.oviapp.weights.domain.WeightRepositoryPort
 import jakarta.persistence.LockModeType
-import org.hibernate.exception.ConstraintViolationException
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
@@ -39,6 +39,24 @@ interface AnimalWeightingJpaRepository : JpaRepository<AnimalEntity, UUID> {
         @Param("id") id: UUID,
         @Param("ranchoId") ranchoId: UUID,
     ): AnimalEntity?
+
+    @Query(
+        """
+        SELECT CASE WHEN COUNT(a) > 0 THEN true ELSE false END
+        FROM AnimalEntity a
+        WHERE a.ranchoId = :ranchId
+          AND a.madreId = :damId
+          AND a.id <> :excludedLambId
+          AND a.estado = 'ACTIVE'
+          AND a.etapaVida = 'LAMB_LACTATING'
+          AND a.fechaDestete IS NULL
+        """,
+    )
+    fun existsOtherLactatingOffspring(
+        @Param("damId") damId: UUID,
+        @Param("excludedLambId") excludedLambId: UUID,
+        @Param("ranchId") ranchId: UUID,
+    ): Boolean
 
     @Modifying
     @Query("UPDATE AnimalEntity a SET a.actualizadoEn = :updatedAt WHERE a.id = :id AND a.ranchoId = :ranchoId")
@@ -107,6 +125,9 @@ class AnimalWeightingJpaAdapter(
 
     override fun findByIdAndRanchIdForUpdate(animalId: UUID, ranchId: UUID): Animal? =
         repository.findByIdAndRanchoIdForUpdate(animalId, ranchId)?.toDomain()
+
+    override fun hasOtherLactatingOffspring(damId: UUID, excludedLambId: UUID, ranchId: UUID): Boolean =
+        repository.existsOtherLactatingOffspring(damId, excludedLambId, ranchId)
 
     override fun save(animal: Animal): Animal {
         val existing = repository.findByIdAndRanchoId(animal.id, animal.ranchId)
@@ -205,10 +226,7 @@ class WeightRepositoryJpaAdapter(
         val saved = try {
             repository.saveAndFlush(entity)
         } catch (ex: DataIntegrityViolationException) {
-            val duplicateId = generateSequence(ex.cause) { it.cause }
-                .filterIsInstance<ConstraintViolationException>()
-                .any { it.sqlState == "23505" && it.constraintName == "pesajes_pkey" }
-            if (!duplicateId) throw ex
+            if (ex.findUniqueViolationConstraintName() != "pesajes_pkey") throw ex
             throw BusinessConflictException(
                 code = "WEIGHT_ID_ALREADY_EXISTS",
                 message = "Ya existe un pesaje registrado con el identificador proporcionado.",

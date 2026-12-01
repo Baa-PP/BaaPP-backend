@@ -5,7 +5,4 @@ import java.util.UUID
 
 interface RanchMembershipPort {
     fun resolveAccess(principalIdentifier: String, ranchId: UUID): RanchAccess?
-
-    fun hasAccess(principalIdentifier: String, ranchId: UUID): Boolean =
-        resolveAccess(principalIdentifier, ranchId) != null
 }
